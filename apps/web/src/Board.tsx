@@ -224,7 +224,7 @@ export function Board({
           {away.includes(player.id) && <span className="text-sm font-normal text-slot">away (bot playing)</span>}
           {player.owes && (
             <span className="text-sm font-normal text-slot">
-              owes {player.owes === me.id ? 'you' : view.players.find((p) => p.id === player.owes)?.name} a card
+              {player === me ? 'owe' : 'owes'} {player.owes === me.id ? 'you' : view.players.find((p) => p.id === player.owes)?.name} a card
             </span>
           )}
           {pulled && <PlayingCard card={pulled} size="sm" />}
