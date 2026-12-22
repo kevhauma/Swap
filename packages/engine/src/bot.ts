@@ -35,6 +35,8 @@ export function botAction(view: GameView, memory: BotMemory): Action | null {
   if (view.phase === 'ended') return null;
   if (view.phase === 'peek' && !me.hasPeeked) return { type: 'initialPeek', cardId: me.cards[0].id };
 
+  if (me.owes && worst) return { type: 'give', cardId: worst.id };
+
   const others = view.players.filter((p) => p.id !== me.id && !p.locked).flatMap((p) => p.cards);
 
   if (open && !me.locked) {
@@ -43,7 +45,7 @@ export function botAction(view: GameView, memory: BotMemory): Action | null {
     const mine = me.cards.find(ofOpenRank);
     if (mine) return { type: 'match', cardId: mine.id, openId: open.id };
     const theirs = others.find(ofOpenRank);
-    if (theirs) return { type: 'match', cardId: theirs.id, openId: open.id, give: worst?.id };
+    if (theirs) return { type: 'match', cardId: theirs.id, openId: open.id };
   }
 
   if (view.turn !== me.id) return null;

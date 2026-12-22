@@ -36,23 +36,39 @@ the first tap; after a correct match the matcher owes that opponent a card and p
 
 ## Acceptance criteria
 
-- [ ] `match` no longer carries `give`; a new `give` action resolves the debt. Typed in the
-      engine `Action`, validated by the server.
-- [ ] The view shows the matcher (and everyone) who owes whom; the client prompts the matcher.
-- [ ] Owing blocks the matcher's actions and matches with a clear error; others are unaffected.
-- [ ] Round end waits for every owed give.
-- [ ] Bots resolve an owed give (`bot.ts`), so away seats never stall it.
-- [ ] Owed opponent becomes locked (swish) before the give: decide in code and test (see Notes).
-- [ ] `GAME_OVERVIEW.md` section 5 gets a row for the give order and round-end wait.
-- [ ] Engine tests cover: first message wins with a one-tap opponent match, give fills the
+- [x] `match` no longer carries `give`; a new `give` action resolves the debt. Typed in the
+      engine `Action`, validated by the server. (game.ts `Action` / `case 'give'`: the server's
+      `apply` rejects a give with nothing owed or a card not in the giver's hand; test "opponent card:
+      removed from them on the first tap …" checks "owe no card")
+- [x] The view shows the matcher (and everyone) who owes whom; the client prompts the matcher.
+      (`PlayerView.owes`; test "shows everyone who owes whom …"; Board.tsx hint "Tap one of your cards
+      to give X", an "owes X a card" badge for everyone, own-card taps send `give`)
+- [x] Owing blocks the matcher's actions and matches with a clear error; others are unaffected.
+      ("Give the card you owe first" from `requireTurn` and `match`; test "blocks only the matcher
+      while owing …")
+- [x] Round end waits for every owed give. (`roundDue` / `endRound` in game.ts; the view's `turn`
+      is null meanwhile; test "round end waits for every owed card …")
+- [x] Bots resolve an owed give (`bot.ts`), so away seats never stall it. (bot gives its worst card
+      first; test "match a known opponent card … give their worst card"; bot-vs-bot games pass,
+      engine suite run 8 times)
+- [x] Owed opponent becomes locked (swish) before the give: decide in code and test (see Notes).
+      (the give still goes through; test "the owed card still goes in after the opponent
+      swish-swished …")
+- [x] `GAME_OVERVIEW.md` section 5 gets a row for the give order and round-end wait. (row 2a, incl.
+      the lock edge case)
+- [x] Engine tests cover: first message wins with a one-tap opponent match, give fills the
       slot, matcher blocked while owing, others not blocked, round end waits, wrong match owes
-      nothing, matcher with an empty hand owes nothing, view leaks no hidden face.
-- [ ] `npm run check` passes.
-- [ ] Verified live in the browser: two tabs, match an opponent card, give, both hands update.
+      nothing, matcher with an empty hand owes nothing, view leaks no hidden face. (game.test.ts
+      `matching` and `view` blocks; plus "keeps the owed slot in place when the holder loses an
+      earlier card meanwhile" and "drops the debt when the matcher loses their last card meanwhile")
+- [x] `npm run check` passes. (tsc clean, 85 tests passed)
+- [ ] Verified live in the browser: two tabs, match an opponent card, give, both hands update. — not
+      ticked: browser verification pending
 
 ## Notes
 
 - Open edge for the implementer: the owed opponent swish-swishes (locks) before the give.
   Suggest the give still goes through (it is a debt from before the lock); flag it if that
   feels wrong.
-- Also check [ENG-4](ENG-4.md) (open swap with matched-away cards) still holds.
+- Also check [ENG-4](ENG-4.md) (open swap with matched-away cards) still holds. (2026-12-22: holds;
+  its "own pick matched away" test now matches, then gives, and passes unchanged otherwise.)

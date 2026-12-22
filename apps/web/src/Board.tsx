@@ -15,7 +15,6 @@ type Mode =
   | { kind: 'idle' }
   | { kind: 'takeOpen' }
   | { kind: 'match' }
-  | { kind: 'matchGive'; target: string }
   | { kind: 'blindOwn'; own: string };
 
 const POWER_LABEL = {
@@ -84,7 +83,9 @@ export function Board({
   const [muted, setMutedState] = useState(isMuted);
   const me = view.players.find((p) => p.id === view.you)!;
   const opponents = view.players.filter((p) => p !== me);
-  const myTurn = view.turn === me.id;
+  const myTurn = view.turn === me.id && !me.owes;
+  const owedName = view.players.find((p) => p.id === me.owes)?.name;
+  const owing = view.players.find((p) => p.owes);
   const step = view.step;
   const open = view.open;
 
@@ -109,19 +110,15 @@ export function Board({
   if (view.stackCount !== stack.count)
     setStack({ count: view.stackCount, shuffles: stack.shuffles + Number(view.stackCount > stack.count) });
 
-  const canMatch = view.phase !== 'ended' && !me.locked && !!open;
+  const canMatch = view.phase !== 'ended' && !me.locked && !me.owes && !!open;
   const draw = myTurn && step.kind === 'choose' && view.canDraw ? () => act({ type: 'draw' }) : undefined;
 
   /** What tapping this card does right now, or null if it is not tappable. */
   const onTap = (card: CardView, owner: PlayerView): (() => void) | null => {
     const mine = owner === me;
     const target = !owner.locked;
-    if (mode.kind === 'match' && open && target)
-      return mine || !me.cards.length
-        ? () => act({ type: 'match', cardId: card.id, openId: open.id })
-        : () => setMode({ kind: 'matchGive', target: card.id });
-    if (mode.kind === 'matchGive' && open)
-      return mine ? () => act({ type: 'match', cardId: mode.target, openId: open.id, give: card.id }) : null;
+    if (me.owes) return mine ? () => act({ type: 'give', cardId: card.id }) : null;
+    if (mode.kind === 'match' && open && target) return () => act({ type: 'match', cardId: card.id, openId: open.id });
     if (view.phase === 'peek')
       return mine && !me.hasPeeked ? () => act({ type: 'initialPeek', cardId: card.id }) : null;
     if (!myTurn) return null;
@@ -151,16 +148,18 @@ export function Board({
   const hint =
     view.phase === 'ended'
       ? 'Round over'
-      : mode.kind === 'match'
-        ? 'Tap a card with the same value as the open card'
-        : mode.kind === 'matchGive'
-          ? 'Tap one of your cards to give them in return'
+      : me.owes
+        ? `Tap one of your cards to give ${owedName}`
+        : mode.kind === 'match'
+          ? 'Tap a card with the same value as the open card'
           : view.phase === 'peek'
             ? me.hasPeeked
               ? 'Waiting for everyone to look at a card'
               : 'Tap one of your cards to look at it. Remember it!'
             : !myTurn
-              ? `${turnName}'s turn`
+              ? turnName
+                ? `${turnName}'s turn`
+                : `Waiting for ${owing?.name} to give a card`
               : {
                   choose:
                     mode.kind === 'takeOpen'
@@ -213,6 +212,11 @@ export function Board({
           </span>
           {theirTurn && player === me && <span className="-rotate-6 text-base font-normal">your go!</span>}
           {away.includes(player.id) && <span className="text-sm font-normal text-slot">away (bot playing)</span>}
+          {player.owes && (
+            <span className="text-sm font-normal text-slot">
+              owes {player.owes === me.id ? 'you' : view.players.find((p) => p.id === player.owes)?.name} a card
+            </span>
+          )}
           {!row && lock}
           {!row && score}
         </h2>
@@ -227,7 +231,6 @@ export function Board({
             peeked={peeked.includes(card.id)}
             selected={
               (mode.kind === 'blindOwn' && mode.own === card.id) ||
-              (mode.kind === 'matchGive' && mode.target === card.id) ||
               (step.kind === 'openSwap' && (step.own?.id === card.id || step.other?.id === card.id))
             }
           />
@@ -295,7 +298,7 @@ export function Board({
 
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {canMatch && (
-            <button className={button} aria-pressed={mode.kind === 'match' || mode.kind === 'matchGive'} onClick={() => toggle('match')}>
+            <button className={button} aria-pressed={mode.kind === 'match'} onClick={() => toggle('match')}>
               Match
             </button>
           )}

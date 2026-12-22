@@ -248,7 +248,8 @@ describe('powers', () => {
     let { state: s } = usePower('KS', [['KC', '2H'], ['5S', '6S']]);
     const kc = id(s, 'a', 'KC');
     s = act(s, 'a', { type: 'peek', cardId: kc }).state;
-    s = act(s, 'b', { type: 'match', cardId: kc, openId: openId(s), give: id(s, 'b', '5S') }).state;
+    s = act(s, 'b', { type: 'match', cardId: kc, openId: openId(s) }).state;
+    s = act(s, 'b', { type: 'give', cardId: id(s, 'b', '5S') }).state;
     for (const p of ['a', 'b']) expect(viewFor(s, p).step).toEqual({ kind: 'openSwap', own: { id: kc } });
     s = act(s, 'a', { type: 'peek', cardId: id(s, 'b', '6S') }).state;
     s = act(s, 'a', { type: 'openSwap', swap: true }).state;
@@ -310,11 +311,91 @@ describe('matching', () => {
     expect(hand(r.state, 'a')).toEqual(['9H', 'QC']);
   });
 
-  it('opponent card: removed from them, and you give them one of yours in its place', () => {
-    const s = table([['9H', '2H'], ['5S', '6S', '7S']], '6D');
-    const r = act(s, 'a', { type: 'match', cardId: id(s, 'b', '6S'), openId: openId(s), give: id(s, 'a', '9H') });
-    expect(hand(r.state, 'a')).toEqual(['2H']);
-    expect(hand(r.state, 'b')).toEqual(['5S', '9H', '7S']);
+  it('opponent card: removed from them on the first tap, then the card you owe goes in its slot', () => {
+    let s = table([['9H', '2H'], ['5S', '6S', '7S']], '6D');
+    s = act(s, 'a', { type: 'match', cardId: id(s, 'b', '6S'), openId: openId(s) }).state;
+    expect(hand(s, 'b')).toEqual(['5S', '7S']);
+    expect(s.players[0].owes).toEqual({ to: 'b', slot: 1 });
+    expect(() => act(s, 'b', { type: 'give', cardId: id(s, 'b', '5S') })).toThrow('owe no card');
+    s = act(s, 'a', { type: 'give', cardId: id(s, 'a', '9H') }).state;
+    expect(hand(s, 'a')).toEqual(['2H']);
+    expect(hand(s, 'b')).toEqual(['5S', '9H', '7S']);
+    expect(s.players[0].owes).toBeUndefined();
+  });
+
+  it('first message wins: a one-tap opponent match beats the owner matching their own card', () => {
+    const s = table([['9H', '2H'], ['6H', '6S']], '6D');
+    const first = act(s, 'a', { type: 'match', cardId: id(s, 'b', '6S'), openId: openId(s) }).state;
+    expect(() => act(first, 'b', { type: 'match', cardId: id(s, 'b', '6H'), openId: openId(s) })).toThrow('Too late');
+  });
+
+  it('blocks only the matcher while owing; their turn waits, everyone else plays on', () => {
+    let s = table([['9H', '6H'], ['5S', '2S'], ['4C', '5C']], '6D', ['5D', '3C', '4C']);
+    s = act(s, 'b', { type: 'match', cardId: id(s, 'a', '6H'), openId: openId(s) }).state;
+    s = act(s, 'a', { type: 'draw' }).state;
+    s = act(s, 'a', { type: 'discardDrawn' }).state;
+    expect(viewFor(s, 'b').turn).toBe('b');
+    for (const action of [{ type: 'draw' }, { type: 'match', cardId: id(s, 'b', '5S'), openId: openId(s) }] as Action[])
+      expect(() => act(s, 'b', action)).toThrow('Give the card you owe first');
+    s = act(s, 'c', { type: 'match', cardId: id(s, 'c', '5C'), openId: openId(s) }).state;
+    s = act(s, 'b', { type: 'give', cardId: id(s, 'b', '5S') }).state;
+    expect(hand(s, 'a')).toEqual(['9H', '5S']);
+    s = act(s, 'b', { type: 'draw' }).state;
+    expect(s.step.kind).toBe('drawn');
+  });
+
+  it('keeps the owed slot in place when the holder loses an earlier card meanwhile', () => {
+    let s = table([['9H', '2H'], ['7H', '5S', '7S', '8S']], '7D');
+    s = act(s, 'a', { type: 'match', cardId: id(s, 'b', '7S'), openId: openId(s) }).state;
+    s = act(s, 'b', { type: 'match', cardId: id(s, 'b', '7H'), openId: openId(s) }).state;
+    s = act(s, 'a', { type: 'give', cardId: id(s, 'a', '9H') }).state;
+    expect(hand(s, 'b')).toEqual(['5S', '9H', '8S']);
+  });
+
+  it('owes nothing after a wrong match', () => {
+    const s = table([['9H'], ['5S']], '6D', ['QC']);
+    const r = act(s, 'a', { type: 'match', cardId: id(s, 'b', '5S'), openId: openId(s) });
+    expect(hand(r.state, 'a')).toEqual(['9H', 'QC']);
+    expect(r.state.players[0].owes).toBeUndefined();
+  });
+
+  it('owes nothing when the matcher has no cards left', () => {
+    const s = table([[], ['6S', '5S']], '6D');
+    const r = act(s, 'a', { type: 'match', cardId: id(s, 'b', '6S'), openId: openId(s) });
+    expect(hand(r.state, 'b')).toEqual(['5S']);
+    expect(r.state.players[0].owes).toBeUndefined();
+  });
+
+  it('drops the debt when the matcher loses their last card meanwhile', () => {
+    let s = table([['9H', '5H'], ['2S'], ['5C']], '5D');
+    s = act(s, 'c', { type: 'match', cardId: id(s, 'a', '5H'), openId: openId(s) }).state;
+    s = act(s, 'b', { type: 'match', cardId: id(s, 'c', '5C'), openId: openId(s) }).state;
+    expect(s.players.map((p) => p.owes)).toEqual([undefined, { to: 'c', slot: 0 }, undefined]);
+  });
+
+  it('the owed card still goes in after the opponent swish-swished (the debt is older than the lock)', () => {
+    let s = table([['AH', '5H'], ['9S', '2S'], ['9C']], '5D', ['2C', '3C', '4C'], { turnsTaken: 3 });
+    s = act(s, 'b', { type: 'match', cardId: id(s, 'a', '5H'), openId: openId(s) }).state;
+    s = act(s, 'a', { type: 'swish' }).state;
+    s = act(s, 'b', { type: 'give', cardId: id(s, 'b', '9S') }).state;
+    expect(hand(s, 'a')).toEqual(['AH', '9S']);
+  });
+
+  it('round end waits for every owed card, then reveals right after the last give', () => {
+    let s = table([['AH'], ['9S', '2S'], ['9C', '5C']], '6D', ['5D', '3C', '4C'], { turnsTaken: 3 });
+    s = act(s, 'a', { type: 'swish' }).state;
+    s = act(s, 'b', { type: 'draw' }).state;
+    s = act(s, 'b', { type: 'discardDrawn' }).state;
+    s = act(s, 'b', { type: 'match', cardId: id(s, 'c', '5C'), openId: openId(s) }).state;
+    s = act(s, 'c', { type: 'draw' }).state;
+    s = act(s, 'c', { type: 'discardDrawn' }).state;
+    expect(s.phase).toBe('turn');
+    expect(viewFor(s, 'c').turn).toBeNull();
+    expect(() => act(s, 'c', { type: 'draw' })).toThrow('Waiting for owed cards');
+    expect(() => act(s, 'c', { type: 'match', cardId: id(s, 'c', '9C'), openId: openId(s) })).toThrow('round is over');
+    s = act(s, 'b', { type: 'give', cardId: id(s, 'b', '9S') }).state;
+    expect(s.phase).toBe('ended');
+    expect(hand(s, 'c')).toEqual(['9C', '9S']);
   });
 
   it('second match against an open card that already changed is too late, without penalty', () => {
@@ -330,7 +411,7 @@ describe('swish-swish', () => {
     s = act(s, 'a', { type: 'swish' }).state;
     expect(s.players[0].locked).toBe(true);
     expect(() =>
-      act(s, 'b', { type: 'match', cardId: id(s, 'a', 'AH'), openId: openId(s), give: id(s, 'b', '9S') })
+      act(s, 'b', { type: 'match', cardId: id(s, 'a', 'AH'), openId: openId(s) })
     ).toThrow('locked');
     for (const p of ['b', 'c']) {
       s = act(s, p, { type: 'draw' }).state;
@@ -398,6 +479,16 @@ describe('view', () => {
     expect(faces(viewFor(s, 'b'))).toBe(1); // only the open card
     expect(faces(viewFor(s, 'a'))).toBe(2); // plus the drawn card
   });
+
+  it('shows everyone who owes whom, and no hidden face, while a card is owed', () => {
+    let s = table([['9H', '2H'], ['5S', '6S']], '6D');
+    s = act(s, 'a', { type: 'match', cardId: id(s, 'b', '6S'), openId: openId(s) }).state;
+    for (const p of ['a', 'b']) {
+      const view = viewFor(s, p);
+      expect(view.players.map((player) => player.owes)).toEqual(['b', undefined]);
+      expect(JSON.stringify(view).match(/"rank"/g)).toHaveLength(1); // only the open card
+    }
+  });
 });
 
 describe('peek position (rule 3d)', () => {
@@ -460,12 +551,10 @@ describe('bots', () => {
     const s = table([['5S', 'KS'], ['2H', '9H']], 'KH');
     const [two, nine] = s.players[1].hand;
     const memory: BotMemory = { [id(s, 'a', 'KS')]: s.players[0].hand[1], [two.id]: two, [nine.id]: nine };
-    expect(botAction(viewFor(s, 'b'), memory)).toEqual({
-      type: 'match',
-      cardId: id(s, 'a', 'KS'),
-      openId: openId(s),
-      give: nine.id,
-    });
+    const match = botAction(viewFor(s, 'b'), memory);
+    expect(match).toEqual({ type: 'match', cardId: id(s, 'a', 'KS'), openId: openId(s) });
+    const owing = act(s, 'b', match!).state;
+    expect(botAction(viewFor(owing, 'b'), memory)).toEqual({ type: 'give', cardId: nine.id });
   });
 
   it("never match a locked player's card", () => {

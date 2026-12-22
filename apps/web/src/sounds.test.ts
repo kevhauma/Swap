@@ -44,9 +44,11 @@ describe('soundFor', () => {
     expect(heard(blind, ['a', { type: 'blindSwap', own: '5H', other: 'QS' }])).toBe('swap');
   });
 
-  it('match: own card, or an opponent card with a card given back', () => {
+  it('match: own card or an opponent card; the owed card given back after is a swap', () => {
     expect(heard(table(), ['b', { type: 'match', cardId: '5S', openId: '5D' }])).toBe('match');
-    expect(heard(table(), ['a', { type: 'match', cardId: '5S', openId: '5D', give: '7H' }])).toBe('match');
+    const opponentMatch: [string, Action] = ['a', { type: 'match', cardId: '5S', openId: '5D' }];
+    expect(heard(table(), opponentMatch)).toBe('match');
+    expect(heard(table(), opponentMatch, ['a', { type: 'give', cardId: '7H' }])).toBe('swap');
   });
 
   it('wrong match is silent in the view: the mismatch reveal plays it', () => {

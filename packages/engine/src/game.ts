@@ -22,6 +22,8 @@ export interface Player {
   hand: Card[];
   locked: boolean;
   hasPeeked: boolean;
+  /** A card owed to an opponent after matching theirs; `slot` is where the matched card was in their hand. */
+  owes?: { to: string; slot: number };
 }
 
 export type Step =
@@ -64,7 +66,9 @@ export type Action =
   | { type: 'blindSwap'; own: string; other: string }
   | { type: 'openSwap'; swap: boolean }
   | { type: 'skip' }
-  | { type: 'match'; cardId: string; openId: string; give?: string }
+  | { type: 'match'; cardId: string; openId: string }
+  /** Pays the card owed after matching an opponent's card. */
+  | { type: 'give'; cardId: string }
   | { type: 'swish' };
 
 /** A face shown to one player (or everyone) without staying in their view. */
@@ -86,6 +90,10 @@ export const MAX_PLAYERS = 6;
 
 const MAX_LOG = 30;
 const POWER_STEPS: Step['kind'][] = ['peekOwn', 'spy', 'blindSwap', 'openSwap'];
+
+/** The round is over but waits for owed cards before the reveal. */
+export const roundDue = (s: GameState) =>
+  s.phase === 'turn' && (s.turnsLeft === 0 || s.players.every((p) => p.locked));
 
 export function createGame(
   players: { id: string; name: string }[],
@@ -176,6 +184,10 @@ export function apply(
     const card = drawFromStack();
     if (card) player.hand.push(card);
   };
+  // Keeps owed slots pointing at the same place when a card leaves or joins `holder`'s hand before `slot`.
+  const shiftDebts = (holder: Player, index: number, by: 1 | -1) => {
+    for (const p of s.players) if (p.owes?.to === holder.id && p.owes.slot > index) p.owes.slot += by;
+  };
   const toDiscard = (card: Card, by: Player, matched = false) => {
     s.discard.push(card);
     if (s.hardMode && card.rank === '3' && !matched) {
@@ -188,19 +200,23 @@ export function apply(
     s.players
       .map((_, k) => (s.turn + 1 + k) % s.players.length)
       .find((i) => !s.players[i].locked) ?? -1;
+  const endRound = () => {
+    if (s.players.some((p) => p.owes)) return;
+    s.phase = 'ended';
+    log('Round over: cards revealed');
+  };
   const endTurn = (consumesLastRound = true) => {
     s.step = { kind: 'choose' };
     s.turnsTaken++;
     if (consumesLastRound && s.turnsLeft !== null) s.turnsLeft--;
-    const next = nextUnlocked();
-    if (next === -1 || s.turnsLeft === 0) {
-      s.phase = 'ended';
-      log('Round over: cards revealed');
-    } else s.turn = next;
+    if (roundDue(s)) endRound();
+    else s.turn = nextUnlocked();
   };
 
   const requireTurn = (...kinds: Step['kind'][]) => {
     if (s.phase !== 'turn') fail('No turns yet');
+    if (roundDue(s)) fail('Waiting for owed cards before the reveal');
+    if (me.owes) fail('Give the card you owe first');
     if (s.players[s.turn] !== me) fail('Not your turn');
     if (!kinds.includes(s.step.kind)) fail('You cannot do that now');
     return s.step;
@@ -326,14 +342,14 @@ export function apply(
     }
 
     case 'match': {
-      if (s.phase === 'ended') fail('The round is over');
+      if (s.phase === 'ended' || roundDue(s)) fail('The round is over');
       if (me.locked) fail('Your cards are locked');
+      if (me.owes) fail('Give the card you owe first');
       const open = s.discard.at(-1) ?? fail('There is no open card');
       if (action.openId !== open.id) fail('Too late: the open card changed');
       const target = locate(action.cardId);
       if (target.player.locked) fail('Swish-swished cards are locked');
       const forOpponent = target.player !== me;
-      const give = forOpponent && me.hand.length ? own(action.give) : null;
 
       if (target.card.rank !== open.rank) {
         reveals.push({ to: 'all', cards: [target.card], reason: 'mismatch' });
@@ -342,12 +358,30 @@ export function apply(
         break;
       }
       target.player.hand.splice(target.index, 1);
+      shiftDebts(target.player, target.index, -1);
+      // Nothing left to give: the debt lapses, or it would stall the round end.
+      if (!target.player.hand.length) delete target.player.owes;
       toDiscard(target.card, me, true);
-      if (give) {
-        me.hand.splice(me.hand.indexOf(give.card), 1);
-        target.player.hand.splice(target.index, 0, give.card);
-        log(`${me.name} matched ${cardName(target.card)} of ${target.player.name} and gave them a card`);
+      if (forOpponent && me.hand.length) {
+        me.owes = { to: target.player.id, slot: target.index };
+        log(`${me.name} matched ${cardName(target.card)} of ${target.player.name} and owes them a card`);
       } else log(`${me.name} matched ${cardName(target.card)}`);
+      break;
+    }
+
+    case 'give': {
+      const debt = me.owes ?? fail('You owe no card');
+      const { index, card } = own(action.cardId);
+      // Given even if they swish-swished since: the debt is older than the lock.
+      const to = s.players.find((p) => p.id === debt.to)!;
+      me.hand.splice(index, 1);
+      shiftDebts(me, index, -1);
+      delete me.owes;
+      const slot = Math.min(debt.slot, to.hand.length);
+      to.hand.splice(slot, 0, card);
+      shiftDebts(to, slot - 1, 1);
+      log(`${me.name} gave ${to.name} a card`);
+      if (roundDue(s)) endRound();
       break;
     }
 

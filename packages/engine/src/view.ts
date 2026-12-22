@@ -1,5 +1,5 @@
 import type { Card, CardView } from './cards.ts';
-import { roundScore, swishPenaltyFor, type GameState } from './game.ts';
+import { roundDue, roundScore, swishPenaltyFor, type GameState } from './game.ts';
 
 export interface PlayerView {
   id: string;
@@ -7,6 +7,8 @@ export interface PlayerView {
   locked: boolean;
   hasPeeked: boolean;
   cards: CardView[];
+  /** Id of the opponent this player owes a card after matching theirs. */
+  owes?: string;
   /** Only once the round has ended; includes the penalty. */
   score?: number;
   /** The swish penalty within `score`; only once the round has ended, and only when charged. */
@@ -27,7 +29,7 @@ export interface GameView {
   swishPenalty: boolean;
   ranks: GameState['ranks'];
   players: PlayerView[];
-  /** Whose turn it is; null during the opening peek. */
+  /** Whose turn it is; null during the opening peek and while the reveal waits for owed cards. */
   turn: string | null;
   step: StepView;
   open: Card | null;
@@ -66,10 +68,11 @@ export function viewFor(s: GameState, playerId: string): GameView {
       locked: p.locked,
       hasPeeked: p.hasPeeked,
       cards: p.hand.map((c) => (ended ? c : hide(c))),
+      owes: p.owes?.to,
       score: ended ? roundScore(s, p) : undefined,
       penalty: (ended && swishPenaltyFor(s, p)) || undefined,
     })),
-    turn: s.phase === 'turn' ? s.players[s.turn].id : null,
+    turn: s.phase === 'turn' && !roundDue(s) ? s.players[s.turn].id : null,
     step:
       s.step.kind === 'drawn'
         ? { kind: 'drawn', card: forActive(s.step.card)! }
