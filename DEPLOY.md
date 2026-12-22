@@ -26,6 +26,17 @@ npm start        # http://<host>:3001 (PORT env to change)
 
 Stop the old `npm start` first (Ctrl+C), or use the service below.
 
+## Page views (optional)
+
+`JACKET_URL` (unset by default) points the build at the jacket tracker, e.g.
+`https://jacket.example.com`: the built page then loads its `s.js`. Unset, there is no tag. It is
+read at `npm run build`, so set it once in `apps/web/.env.production.local` (git-ignored; the
+Docker build copies it too):
+
+```
+echo 'JACKET_URL=https://jacket.example.com' > apps/web/.env.production.local
+```
+
 ## Run it as a Linux service
 
 [deploy/swap.service](deploy/swap.service) is a systemd unit. It assumes the clone is in

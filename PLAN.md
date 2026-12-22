@@ -47,6 +47,7 @@ One file per ticket in [tickets/](tickets/).
 | [WEB-7](tickets/WEB-7.md) | P2 | Web client | Generated card sounds (ComfyUI script) | open |
 | [INF-1](tickets/INF-1.md) | P1 | Infra | CI on pull requests | dropped |
 | [INF-2](tickets/INF-2.md) | P1 | Infra | Deploy | open |
+| [INF-3](tickets/INF-3.md) | P2 | Infra | Page views with jacket | open |
 | [MODE-1](tickets/MODE-1.md) | P3 | Game modes & options (later) | Multi-round games | open |
 | [MODE-2](tickets/MODE-2.md) | P3 | Game modes & options (later) | Custom deck | open |
 | [MODE-3](tickets/MODE-3.md) | P3 | Game modes & options (later) | House rule: wrong swish-swish penalty | open |
