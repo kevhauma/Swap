@@ -3,6 +3,7 @@
 // Usage (Node 24+, no install needed):
 //   node scripts/generate-sounds.js
 //   COMFYUI_URL=http://gpu-box:8188 node scripts/generate-sounds.js
+//   ONLY=draw,flip node scripts/generate-sounds.js
 //
 // Environment (all optional):
 //   COMFYUI_URL     ComfyUI server             (default http://127.0.0.1:8188)
@@ -19,25 +20,30 @@ const comfyUrl = process.env.COMFYUI_URL ?? 'http://127.0.0.1:8188';
 const checkpoint = process.env.CHECKPOINT ?? 'stable-audio-open-1.0.safetensors';
 const textEncoder = process.env.TEXT_ENCODER ?? 't5_base.safetensors';
 const outDir = process.env.OUT_DIR ?? 'sound-variants';
-const variants = 4;
+const variants = 3;
 
-const style = 'soft, natural, calm, quiet, close-miked, dry room, no music';
+// Freesound-style titles and tags: the model was trained on Freesound, so this phrasing lands best.
+const style = 'foley sound effect, isolated, close mic, dry, no room, high quality';
 
 // EmptyLatentAudio's minimum is 1 s; shorter sounds get trimmed when the picks are wired in.
 export const SOUNDS = {
-  draw: { seconds: 1, prompt: `a single playing card slid off a deck onto a felt table, ${style}` },
-  flip: { seconds: 1, prompt: `a single playing card flipped over on a felt table, light paper flick, ${style}` },
-  swap: { seconds: 1, prompt: `two playing cards gently slid past each other on a felt table, ${style}` },
-  match: { seconds: 1.5, prompt: `a gentle pleasant soft chime, single warm bell tone, short decay, ${style}` },
-  wrong: { seconds: 1, prompt: `a soft low muted thud, a palm tapping a felt table, ${style}` },
-  swish: { seconds: 1.5, prompt: `two soft swooshes of playing cards sliding across a felt table, ${style}` },
+  draw: { seconds: 1, prompt: `card drawn, single playing card slid off the top of a deck, soft paper friction, ${style}` },
+  flip: { seconds: 1, prompt: `card flip, one playing card turned over and slapped onto a table, short paper snap, ${style}` },
+  swap: { seconds: 1, prompt: `card swap, two playing cards quickly slid past each other on a table, light paper swoosh, ${style}` },
+  // Picked: seed 3800509528 of this prompt, kept as apps/web/public/sounds/match.flac.
+  match: { seconds: 1, prompt: `dealer dealing one playing card from a shoe onto green felt, crisp card snap, casino card table, foley, close-up, dry, high quality recording` },
+  wrong: { seconds: 1, prompt: `single plastic poker chip tossed onto a felt table, dull muted clack, ${style}` },
+  swish: { seconds: 1.5, prompt: `card shuffle, quick riffle shuffle of a deck of playing cards, casino dealer, ${style}` },
 };
+
+// ONLY=draw,flip regenerates just those sounds.
+const only = process.env.ONLY?.split(',');
 
 export const buildWorkflow = ({ prompt, seconds, seed, prefix }) => ({
   checkpoint: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: checkpoint } },
   encoder: { class_type: 'CLIPLoader', inputs: { clip_name: textEncoder, type: 'stable_audio' } },
   positive: { class_type: 'CLIPTextEncode', inputs: { text: prompt, clip: ['encoder', 0] } },
-  negative: { class_type: 'CLIPTextEncode', inputs: { text: 'loud, harsh, music, voice, distorted', clip: ['encoder', 0] } },
+  negative: { class_type: 'CLIPTextEncode', inputs: { text: 'music, voice, speech, distorted, hum, noise, reverb, low quality', clip: ['encoder', 0] } },
   latent: { class_type: 'EmptyLatentAudio', inputs: { seconds, batch_size: 1 } },
   sampler: {
     class_type: 'KSampler',
@@ -107,7 +113,7 @@ const download = async ({ filename, subfolder, type }, target) => {
 const main = async () => {
   await mkdir(outDir, { recursive: true });
   const filesBySound = {};
-  for (const [sound, { prompt, seconds }] of Object.entries(SOUNDS)) {
+  for (const [sound, { prompt, seconds }] of Object.entries(SOUNDS).filter(([sound]) => !only || only.includes(sound))) {
     filesBySound[sound] = [];
     for (let n = 1; n <= variants; n++) {
       const random = Math.random();

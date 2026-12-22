@@ -1,6 +1,12 @@
 import type { GameView } from '@swap/engine';
 
-export type Sound = 'draw' | 'flip' | 'swap' | 'match' | 'wrong' | 'swish';
+/**
+ * Each plays public/sounds/<name>.mp3, trimmed and levelled from free packs (WEB-7):
+ * draw, flip, match: Juhani Junkala, "512 Sound Effects (8-bit style)" (CC0);
+ * swap, swish: Kenney, Digital SFX; wrong: Kenney, Interface Sounds (CC0).
+ */
+const SOUNDS = ['draw', 'flip', 'swap', 'match', 'wrong', 'swish'] as const;
+export type Sound = (typeof SOUNDS)[number];
 
 const handCards = (v: GameView) => v.players.reduce((n, p) => n + p.cards.length, 0);
 const peekKey = (v: GameView) => v.lastPeek && `${v.lastPeek.by}:${v.lastPeek.cardIds.join(' ')}`;
@@ -25,32 +31,18 @@ export function soundFor(prev: GameView | null, next: GameView | null): Sound | 
   return null;
 }
 
-/** One layer of a sound: band-passed noise (a card's swish) or a soft tone, sweeping `from` → `to` Hz. */
-interface Part {
-  source: 'noise' | OscillatorType;
-  from: number;
-  to: number;
-  delay: number;
-  length: number;
-  volume: number;
-}
-const swish = (delay: number, length: number, from: number, to: number, volume = 0.5): Part => ({ source: 'noise', from, to, delay, length, volume });
-const tone = (wave: OscillatorType, from: number, to: number, delay: number, length: number, volume = 0.12): Part => ({ source: wave, from, to, delay, length, volume });
-
-// Synthesized, so no audio files ship: nothing to download or license.
-const SOUNDS: Record<Sound, Part[]> = {
-  draw: [swish(0, 0.16, 1200, 3200)],
-  flip: [swish(0, 0.05, 3000, 5000, 0.35)],
-  swap: [swish(0, 0.14, 3000, 1200), swish(0.16, 0.14, 1200, 3000)],
-  match: [tone('sine', 784, 784, 0, 0.3), tone('sine', 1175, 1175, 0.09, 0.45)],
-  wrong: [tone('triangle', 220, 180, 0, 0.22, 0.16), tone('triangle', 165, 130, 0.14, 0.4, 0.16)],
-  swish: [swish(0, 0.3, 4000, 500, 0.6), swish(0.3, 0.3, 4000, 500, 0.6)],
-};
-
 // Created on the first click or key press only: browsers block audio before a user gesture.
 let ctx: AudioContext | undefined;
+let buffers: Record<Sound, Promise<AudioBuffer | null>> | undefined;
 export const unlockAudio = () => {
-  ctx ??= new AudioContext();
+  const audio = (ctx ??= new AudioContext());
+  // A file that fails to load stays silent: sound is a nicety, not worth an error.
+  const load = (sound: Sound) =>
+    fetch(`/sounds/${sound}.mp3`)
+      .then((r) => r.arrayBuffer())
+      .then((data) => audio.decodeAudioData(data))
+      .catch(() => null);
+  buffers ??= Object.fromEntries(SOUNDS.map((sound) => [sound, load(sound)])) as Record<Sound, Promise<AudioBuffer | null>>;
   // Mobile Safari can suspend the context again after backgrounding.
   if (ctx.state !== 'running') void ctx.resume();
 };
@@ -73,37 +65,13 @@ export const setMuted = (value: boolean) => {
   } catch {}
 };
 
-let noise: AudioBuffer | undefined;
-
 export function play(sound: Sound | null) {
-  if (!sound || !ctx || isMuted()) return;
-  noise ??= whiteNoise(ctx);
-  for (const { source, from, to, delay, length, volume } of SOUNDS[sound]) {
-    const start = ctx.currentTime + delay;
-    const end = start + length;
-    // A few ms of attack and an exponential tail: no click at either end.
-    const gain = new GainNode(ctx, { gain: 0 });
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, end);
-    gain.connect(ctx.destination);
-    const node =
-      source === 'noise'
-        ? new AudioBufferSourceNode(ctx, { buffer: noise })
-        : new OscillatorNode(ctx, { type: source, frequency: from });
-    const sweep = source === 'noise' ? new BiquadFilterNode(ctx, { type: 'bandpass', Q: 1.4 }) : null;
-    const frequency = sweep ? sweep.frequency : (node as OscillatorNode).frequency;
-    frequency.setValueAtTime(from, start);
-    frequency.exponentialRampToValueAtTime(to, end);
-    if (sweep) node.connect(sweep).connect(gain);
-    else node.connect(gain);
-    node.start(start);
-    node.stop(end + 0.02);
-  }
+  const audio = ctx;
+  if (!sound || !audio || !buffers || isMuted()) return;
+  void buffers[sound].then((buffer) => {
+    if (!buffer) return;
+    const node = new AudioBufferSourceNode(audio, { buffer });
+    node.connect(audio.destination);
+    node.start();
+  });
 }
-
-const whiteNoise = (audio: AudioContext) => {
-  const buffer = new AudioBuffer({ length: audio.sampleRate / 2, sampleRate: audio.sampleRate });
-  buffer.getChannelData(0).forEach((_, i, data) => (data[i] = Math.random() * 2 - 1));
-  return buffer;
-};

@@ -34,20 +34,24 @@ ComfyUI. A script generates variants; the user listens and picks; the picks ship
 
 - [x] Script runs with plain Node (no new dependency), documented usage at its top or in
       README. (`scripts/generate-sounds.js`, usage block at the top; run end-to-end on Node 24
-      against a stub ComfyUI server. Not yet run against a real ComfyUI.)
+      against a stub ComfyUI server, then against a real local ComfyUI.)
 - [x] Output: `<sound>-<n>` files plus a listening page. (stub run wrote 24 files
       `draw-1.flac` … `swish-4.flac` plus `index.html` into `sound-variants/`, git-ignored;
       `scripts/generate-sounds.test.js` checks the workflow graph)
-- [ ] Shipped files are a browser-safe format (convert from FLAC if Safari needs it) and small.
-      — waits for picked files
-- [ ] `sounds.ts` loads and plays the files; `soundFor` and `sounds.test.ts` unchanged in
-      behaviour. — waits for picked files
-- [ ] `npm run check` passes. — passes for the script step (94 tests); re-check after wiring,
-      waits for picked files
+- [x] Shipped files are a browser-safe format (convert from FLAC if Safari needs it) and small.
+      (six mono 128 kbps MP3s in `apps/web/public/sounds/`, 36 KB total, silence trimmed and
+      levelled to about -20 dB mean; the server serves them as `audio/mpeg`)
+- [x] `sounds.ts` loads and plays the files; `soundFor` and `sounds.test.ts` unchanged in
+      behaviour. (decoded into Web Audio buffers on the unlocking gesture; `soundFor` and its
+      tests untouched)
+- [x] `npm run check` passes. (94 tests, after wiring)
 - [ ] Verified live in the browser: each of the six events plays its new sound; mute silences.
-      — waits for picked files; not ticked: browser verification pending
+      — not ticked: the files are served, but nobody has heard them in a live game yet
 
 ## Notes
+
+- 2026-12-22: Stable Audio Open output was rejected after two prompt rounds; the shipped sounds
+  come from free packs instead (credits in `sounds.ts`). The generator script stays for later.
 
 - Two steps: script first (user runs it and picks), then wiring the chosen files.
 - Text-to-audio is hit-and-miss on very short sounds (a 50 ms flip); trimming in the script
