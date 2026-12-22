@@ -61,8 +61,8 @@ highest starts. Later rounds rotate the starter clockwise until the room goes ba
       (index.test.ts "keeps the round-win tally …": round 1 pulls, round 2 and the new match rotate,
       a start after the lobby opens in `pull`)
 - [x] `npm run check` passes. (tsc clean, 92 tests passed)
-- [ ] Verified live in the browser: two tabs pull, the highest starts, "Play again" rotates. — not
-      ticked: browser verification pending
+- [x] Verified live in the browser: two tabs pull, the highest starts, "Play again" rotates. (2026-12-22:
+      K♥ beat Q♠ so Bob started; Play again had no pull and Alice started; back to lobby pulled again)
 
 ## Notes
 

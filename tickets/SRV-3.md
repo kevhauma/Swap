@@ -47,8 +47,9 @@ which restarts with the same settings. A "Back to lobby" button sends everyone b
       (index.test.ts "keeps the round-win tally … back to lobby resets it": rejected mid-round, then
       Bob sends it after the round and both clients get `view: null`, `tally: null`)
 - [x] `npm run check` passes. (tsc clean, 86 tests passed)
-- [ ] Verified live in the browser: two tabs, finish a round, back to lobby, change settings,
-      start again. — not ticked: browser verification pending
+- [x] Verified live in the browser: two tabs, finish a round, back to lobby, change settings,
+      start again. (2026-12-22: Bob pressed it, both tabs showed the lobby with the last deck, added and
+      removed a bot, switched to first to 2, started)
 
 ## Notes
 

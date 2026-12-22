@@ -32,11 +32,11 @@ One file per ticket in [tickets/](tickets/).
 | [ENG-2](tickets/ENG-2.md) | P1 | Engine | Player count 2–6 vs 2–8 | open |
 | [ENG-3](tickets/ENG-3.md) | P1 | Engine | Show *which* card was peeked to everyone | done |
 | [ENG-4](tickets/ENG-4.md) | P1 | Engine | Open swap: a picked card that was matched away | open |
-| [ENG-5](tickets/ENG-5.md) | P1 | Engine | Starting pull, then rotate the starter | open |
-| [ENG-6](tickets/ENG-6.md) | P1 | Engine | Match an opponent's card first, give a card after | open |
+| [ENG-5](tickets/ENG-5.md) | P1 | Engine | Starting pull, then rotate the starter | done |
+| [ENG-6](tickets/ENG-6.md) | P1 | Engine | Match an opponent's card first, give a card after | done |
 | [SRV-1](tickets/SRV-1.md) | P1 | Server | An offline player stalls the game | open |
 | [SRV-2](tickets/SRV-2.md) | P2 | Server | Server integration test | done |
-| [SRV-3](tickets/SRV-3.md) | P2 | Server | Back to lobby after a round | open |
+| [SRV-3](tickets/SRV-3.md) | P2 | Server | Back to lobby after a round | done |
 | [BOT-1](tickets/BOT-1.md) | P2 | Bots | Bots match opponent cards | done |
 | [WEB-1](tickets/WEB-1.md) | P1 | Web client | Highlight the peeked slot for everyone | open |
 | [WEB-2](tickets/WEB-2.md) | P2 | Web client | Layout for 3–6 players on a phone | open |

@@ -62,8 +62,9 @@ the first tap; after a correct match the matcher owes that opponent a card and p
       `matching` and `view` blocks; plus "keeps the owed slot in place when the holder loses an
       earlier card meanwhile" and "drops the debt when the matcher loses their last card meanwhile")
 - [x] `npm run check` passes. (tsc clean, 85 tests passed)
-- [ ] Verified live in the browser: two tabs, match an opponent card, give, both hands update. — not
-      ticked: browser verification pending
+- [x] Verified live in the browser: two tabs, match an opponent card, give, both hands update. (2026-12-22:
+      one tap matched A♣ of Bob, Bob kept playing while Alice owed, the give filled Bob's slot; fixed the
+      "You owes" badge to "You owe")
 
 ## Notes
 
