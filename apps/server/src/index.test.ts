@@ -80,6 +80,20 @@ const join = async (room: string, name: string, token?: string) => {
   return { c, joined: await latest(c, 'joined') };
 };
 
+type Player = Awaited<ReturnType<typeof join>>;
+
+/** Whoever still has to pull does, until the pull decides the starter. */
+const pullAll = async (players: Player[]) => {
+  let { view } = await latest(players[0].c, 'room', (m) => m.view?.phase === 'pull');
+  while (view!.phase === 'pull') {
+    const { tied, cards } = view!.pull!;
+    const puller = players.find((p) => tied.includes(p.joined.playerId) && !cards[p.joined.playerId])!;
+    const logged = view!.log.length;
+    puller.c.send({ type: 'action', action: { type: 'pull' } });
+    ({ view } = await latest(players[0].c, 'room', (m) => m.view!.log.length > logged));
+  }
+};
+
 describe('server rooms', () => {
   it('sends the seat list to both clients in a room', async () => {
     const alice = await join('TWO', 'Alice');
@@ -123,7 +137,8 @@ describe('server rooms', () => {
     const alice = await join('RACE', 'Alice');
     const bob = await join('RACE', 'Bob');
     alice.c.send({ type: 'start', hardMode: false, swishPenalty: false, match: { mode: 'wins', target: 1 } });
-    const { seats, view } = await latest(bob.c, 'room', (m) => m.view !== null);
+    await pullAll([alice, bob]);
+    const { seats, view } = await latest(bob.c, 'room', (m) => m.view?.phase === 'peek');
     // The server's Ctx is fresh and deterministic, so the same deal can be rebuilt here.
     const deal = createGame(seats, { hardMode: false }, fixedCtx());
     const open = view!.open!;
@@ -148,8 +163,11 @@ describe('server rooms', () => {
     alice.c.send({ type: 'start', hardMode: true, swishPenalty: false, match: { mode: 'nope', target: 2 } as never });
     expect((await latest(alice.c, 'error')).message).toMatch(/round wins/);
 
-    /** Everyone peeks, takes the open card until all had a turn, then swishes. */
+    /** Pulls if the game opens with a pull; everyone peeks, takes the open card until all had a turn, then swishes. */
     const finishRound = async () => {
+      const dealt = await latest(alice.c, 'room', (m) => m.view?.phase === 'pull' || m.view?.phase === 'peek');
+      const pulled = dealt.view!.phase === 'pull';
+      if (pulled) await pullAll(players);
       const first = await latest(alice.c, 'room', (m) => m.view?.phase === 'peek');
       for (const { c } of players) {
         const { view } = await latest(c, 'room', (m) => m.view?.phase === 'peek');
@@ -168,7 +186,8 @@ describe('server rooms', () => {
       }
       const ended = await latest(alice.c, 'room', (m) => m.view?.phase === 'ended');
       const lowest = Math.min(...ended.view!.players.map((p) => p.score!));
-      return { tally: ended.tally!, winners: ended.view!.players.filter((p) => p.score === lowest).map((p) => p.id) };
+      const starter = ended.view!.log.find((line) => /^\w+ starts$/.test(line));
+      return { pulled, starter, tally: ended.tally!, winners: ended.view!.players.filter((p) => p.score === lowest).map((p) => p.id) };
     };
     const playRound = (target: number) => {
       players.forEach(({ c }) => (c.msgs.length = 0));
@@ -189,6 +208,9 @@ describe('server rooms', () => {
 
     // The fixed Ctx deals every round alike, so the same winners reach 2.
     expect(champions).toEqual(first.winners);
+    // Only the first game pulls; the next one rotates the starter to the other seat.
+    expect([first.pulled, second.pulled]).toEqual([true, false]);
+    expect(second.starter).not.toBe(first.starter);
     alice.c.msgs.length = 0;
     alice.c.send({ type: 'start', hardMode: false, swishPenalty: false, match: { mode: 'wins', target: 3 } });
     const fresh = await latest(alice.c, 'room', (m) => m.view?.phase === 'peek');
@@ -198,12 +220,16 @@ describe('server rooms', () => {
     expect((await latest(alice.c, 'error')).message).toBe('The game is running');
     const third = await finishRound();
     expect(Object.keys(third.tally.totals).length).toBeGreaterThan(0);
+    // A new match without the lobby still rotates.
+    expect(third).toMatchObject({ pulled: false, starter: first.starter });
     players.forEach(({ c }) => (c.msgs.length = 0));
     players[1].c.send({ type: 'lobby' });
     for (const { c } of players) {
       const lobby = await latest(c, 'room', (m) => m.view === null);
       expect(lobby.tally).toBeNull();
     }
+    alice.c.send({ type: 'start', hardMode: false, swishPenalty: false, match: { mode: 'wins', target: 1 } });
+    await latest(alice.c, 'room', (m) => m.view?.phase === 'pull');
   });
 
   it('drops away seats back to offline humans in the lobby', () => {

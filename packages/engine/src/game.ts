@@ -32,8 +32,15 @@ export type Step =
   | { kind: 'peekOwn' | 'spy' | 'blindSwap' }
   | { kind: 'openSwap'; own?: string; other?: string };
 
+/** The starting pull (row 11): cards pulled so far, face up; `tied` are the players still in. */
+export interface Pull {
+  deck: Card[];
+  cards: Record<string, Card>;
+  tied: string[];
+}
+
 export interface GameState {
-  phase: 'peek' | 'turn' | 'ended';
+  phase: 'pull' | 'peek' | 'turn' | 'ended';
   hardMode: boolean;
   /** House rule (row 9): the swish caller pays SWISH_PENALTY when not (shared) lowest. */
   swishPenalty: boolean;
@@ -45,6 +52,10 @@ export interface GameState {
   /** Last element is the open card. */
   discard: Card[];
   turn: number;
+  /** Id of the player who started; null until the pull decides it. */
+  starter: string | null;
+  /** Null when the game was given a starter. */
+  pull: Pull | null;
   step: Step;
   turnsTaken: number;
   swishBy: string | null;
@@ -56,6 +67,7 @@ export interface GameState {
 }
 
 export type Action =
+  | { type: 'pull' }
   | { type: 'initialPeek'; cardId: string }
   | { type: 'draw' }
   | { type: 'takeOpen'; replace: string }
@@ -89,6 +101,8 @@ const fail = (message: string): never => {
 export const MAX_PLAYERS = 6;
 
 const MAX_LOG = 30;
+/** Pull order, lowest first: ace high, no Jokers. */
+const PULL_RANKS: Rank[] = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const POWER_STEPS: Step['kind'][] = ['peekOwn', 'spy', 'blindSwap', 'openSwap'];
 
 /** The round is over but waits for owed cards before the reveal. */
@@ -97,7 +111,8 @@ export const roundDue = (s: GameState) =>
 
 export function createGame(
   players: { id: string; name: string }[],
-  options: { hardMode: boolean; swishPenalty?: boolean; ranks?: Rank[] },
+  /** `starter`: the seat index that starts; omitted opens the game with a pull. */
+  options: { hardMode: boolean; swishPenalty?: boolean; ranks?: Rank[]; starter?: number },
   ctx: Ctx
 ): GameState {
   if (players.length < 2 || players.length > MAX_PLAYERS) fail(`Swap needs 2 to ${MAX_PLAYERS} players`);
@@ -107,8 +122,10 @@ export function createGame(
   if (new Set(ranks).size !== ranks.length) fail('A rank is chosen twice');
   const deck = shuffle(newDeck(players.length > 4 ? 2 : 1, ctx.id, ranks), ctx.random);
   if (deck.length < players.length * 4 + 1) fail(`Too few cards to deal ${players.length} players: choose more ranks`);
+  const { starter } = options;
+  if (starter !== undefined && !players[starter]) fail('No such starter');
   return {
-    phase: 'peek',
+    phase: starter === undefined ? 'pull' : 'peek',
     hardMode: options.hardMode,
     swishPenalty: options.swishPenalty === true,
     ranks: [...ranks],
@@ -121,13 +138,15 @@ export function createGame(
     })),
     discard: [deck.pop()!],
     stack: deck,
-    turn: 0,
+    turn: starter ?? 0,
+    starter: starter === undefined ? null : players[starter].id,
+    pull: starter === undefined ? { deck: [], cards: {}, tied: players.map((p) => p.id) } : null,
     step: { kind: 'choose' },
     turnsTaken: 0,
     swishBy: null,
     turnsLeft: null,
     lastPeek: null,
-    log: ['Everyone: look at one of your cards'],
+    log: [starter === undefined ? 'Everyone: pull a card, the highest starts' : 'Everyone: look at one of your cards'],
   };
 }
 
@@ -222,7 +241,40 @@ export function apply(
     return s.step;
   };
 
+  if (s.phase === 'pull' && action.type !== 'pull') fail('Pull a card first');
+
   switch (action.type) {
+    case 'pull': {
+      if (s.phase !== 'pull') fail('The pull is over');
+      const pull = s.pull!;
+      if (!pull.tied.includes(me.id) || pull.cards[me.id]) fail('You do not pull now');
+      if (!pull.deck.length) {
+        const fresh = newDeck(1, ctx.id, PULL_RANKS);
+        pull.deck = shuffle(fresh, ctx.random);
+      }
+      const card = pull.deck.pop()!;
+      pull.cards[me.id] = card;
+      log(`${me.name} pulled ${cardName(card)}`);
+      if (!pull.tied.every((id) => pull.cards[id])) break;
+      const order = (id: string) => PULL_RANKS.indexOf(pull.cards[id].rank);
+      const pulled = pull.tied.map(order);
+      const best = Math.max(...pulled);
+      const top = pull.tied.filter((id) => order(id) === best);
+      const name = (id: string) => s.players.find((p) => p.id === id)!.name;
+      if (top.length > 1) {
+        for (const id of top) delete pull.cards[id];
+        pull.tied = top;
+        const names = top.map(name);
+        log(`Tie: ${names.join(' and ')} pull again`);
+        break;
+      }
+      s.starter = top[0];
+      s.turn = s.players.findIndex((p) => p.id === top[0]);
+      s.phase = 'peek';
+      log(`${name(top[0])} pulled highest. Everyone: look at one of your cards`);
+      break;
+    }
+
     case 'initialPeek': {
       if (s.phase !== 'peek' || me.hasPeeked) fail('You already looked');
       const card = peeked(own(action.cardId).card);

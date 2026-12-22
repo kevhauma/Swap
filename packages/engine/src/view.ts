@@ -1,5 +1,5 @@
 import type { Card, CardView } from './cards.ts';
-import { roundDue, roundScore, swishPenaltyFor, type GameState } from './game.ts';
+import { roundDue, roundScore, swishPenaltyFor, type GameState, type Pull } from './game.ts';
 
 export interface PlayerView {
   id: string;
@@ -29,7 +29,7 @@ export interface GameView {
   swishPenalty: boolean;
   ranks: GameState['ranks'];
   players: PlayerView[];
-  /** Whose turn it is; null during the opening peek and while the reveal waits for owed cards. */
+  /** Whose turn it is; null during the pull, the opening peek and while the reveal waits for owed cards. */
   turn: string | null;
   step: StepView;
   open: Card | null;
@@ -40,6 +40,8 @@ export interface GameView {
   stackTopId: string | null;
   turnsTaken: number;
   swishBy: string | null;
+  /** The starting pull, face up for everyone; the pull deck stays hidden. Null when the game was given a starter. */
+  pull: Omit<Pull, 'deck'> | null;
   /** Ids only, shown to everyone; the peeker gets the face through a `reveal` or the step. */
   lastPeek: GameState['lastPeek'];
   log: string[];
@@ -89,6 +91,7 @@ export function viewFor(s: GameState, playerId: string): GameView {
     stackTopId: s.stack.at(-1)?.id ?? null,
     turnsTaken: s.turnsTaken,
     swishBy: s.swishBy,
+    pull: s.pull && { cards: s.pull.cards, tied: s.pull.tied },
     lastPeek: s.lastPeek,
     log: s.log,
   };

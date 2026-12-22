@@ -11,7 +11,7 @@ const peekKey = (v: GameView) => v.lastPeek && `${v.lastPeek.by}:${v.lastPeek.ca
  */
 export function soundFor(prev: GameView | null, next: GameView | null): Sound | null {
   // A fresh deal changes every hand; that is not a swap.
-  if (!prev || !next || (next.phase === 'peek' && prev.phase !== 'peek')) return null;
+  if (!prev || !next || ((next.phase === 'pull' || next.phase === 'peek') && prev.phase !== next.phase)) return null;
   const had = new Map(prev.players.map((p) => [p.id, new Set(p.cards.map((c) => c.id))]));
   const gained = next.players.some((p) => p.cards.some((c) => !had.get(p.id)?.has(c.id)));
   // Locking, not swishBy: a second swish-swish in the last round leaves swishBy unchanged.

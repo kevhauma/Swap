@@ -19,6 +19,8 @@ const table = (extra: Partial<GameState> = {}): GameState => ({
   discard: [card('5D')],
   stack: [card('2C'), card('8C')],
   turn: 0,
+  starter: 'a',
+  pull: null,
   step: { kind: 'choose' },
   turnsTaken: 2,
   swishBy: null,

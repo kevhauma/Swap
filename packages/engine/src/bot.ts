@@ -33,6 +33,7 @@ export function botAction(view: GameView, memory: BotMemory): Action | null {
   const open = view.open;
 
   if (view.phase === 'ended') return null;
+  if (view.phase === 'pull') return view.pull!.tied.includes(me.id) && !view.pull!.cards[me.id] ? { type: 'pull' } : null;
   if (view.phase === 'peek' && !me.hasPeeked) return { type: 'initialPeek', cardId: me.cards[0].id };
 
   if (me.owes && worst) return { type: 'give', cardId: worst.id };

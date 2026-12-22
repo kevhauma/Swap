@@ -112,7 +112,9 @@ export function Board({
   if (view.stackCount !== stack.count)
     setStack({ count: view.stackCount, shuffles: stack.shuffles + Number(view.stackCount > stack.count) });
 
-  const canMatch = view.phase !== 'ended' && !me.locked && !me.owes && !!open;
+  const canMatch = view.phase !== 'ended' && view.phase !== 'pull' && !me.locked && !me.owes && !!open;
+  const canPull = view.phase === 'pull' && view.pull!.tied.includes(me.id) && !view.pull!.cards[me.id];
+  const retie = view.phase === 'pull' && view.pull!.tied.length < view.players.length;
   const draw = myTurn && step.kind === 'choose' && view.canDraw ? () => act({ type: 'draw' }) : undefined;
 
   /** What tapping this card does right now, or null if it is not tappable. */
@@ -150,6 +152,10 @@ export function Board({
   const hint =
     view.phase === 'ended'
       ? 'Round over'
+      : view.phase === 'pull'
+        ? canPull
+          ? `${retie ? 'Tie! Pull again' : 'Pull a card'}: the highest starts (ace high)`
+          : 'Waiting for everyone to pull'
       : me.owes
         ? `Tap one of your cards to give ${owedName}`
         : mode.kind === 'match'
@@ -182,6 +188,8 @@ export function Board({
   /** `row`: name plate beside the cards, one opponent per line, so 5 opponents fit a 360 px phone. */
   const renderHand = (player: PlayerView, size: 'sm' | 'md', row = false) => {
     const theirTurn = view.turn === player.id;
+    // Kept through the peek, so everyone sees why the starter starts.
+    const pulled = (view.phase === 'pull' || view.phase === 'peek') && view.pull?.cards[player.id];
     // In a row the badges share the avatar's line, so the plate stays within the 64 px card height.
     const lock = player.locked && (
       <span title="Swish-swished: locked" className="flex rotate-6 items-center gap-1 text-sm">
@@ -219,6 +227,7 @@ export function Board({
               owes {player.owes === me.id ? 'you' : view.players.find((p) => p.id === player.owes)?.name} a card
             </span>
           )}
+          {pulled && <PlayingCard card={pulled} size="sm" />}
           {!row && lock}
           {!row && score}
         </h2>
@@ -299,6 +308,11 @@ export function Board({
         {renderHand(me, 'md')}
 
         <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {canPull && (
+            <button className={button} onClick={() => act({ type: 'pull' })}>
+              Pull a card
+            </button>
+          )}
           {canMatch && (
             <button className={button} aria-pressed={mode.kind === 'match'} onClick={() => toggle('match')}>
               Match

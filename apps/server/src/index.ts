@@ -151,7 +151,7 @@ const join = (socket: WebSocket, msg: Extract<ClientMessage, { type: 'join' }>):
   return [room, seat];
 };
 
-/** Ends the match; away seats drop back to offline humans, so the lobby never offers them for removal. */
+/** Ends the match and forgets the last starter (kept in `room.game`), so the next game pulls; away seats drop back to offline humans, so the lobby never offers them for removal. */
 export const toLobby = (room: Room) => {
   room.game = null;
   room.tally = null;
@@ -213,8 +213,11 @@ const onConnection = (socket: WebSocket) => {
         }
         case 'start': {
           if (room.game && room.game.phase !== 'ended') throw new RuleError('The game is running');
+          // Rotate clockwise from the last starter, kept in the ended game; after toLobby there is none, so the game opens with a pull.
+          const previous = room.seats.findIndex((s) => s.id === room.game?.starter);
+          const starter = previous < 0 ? undefined : (previous + 1) % room.seats.length;
           // First, so a rejected deck (unknown ranks, too few cards) leaves the room untouched.
-          const game = createGame(room.seats, { hardMode: msg.hardMode === true, swishPenalty: msg.swishPenalty === true, ranks: msg.ranks }, ctx);
+          const game = createGame(room.seats, { hardMode: msg.hardMode === true, swishPenalty: msg.swishPenalty === true, ranks: msg.ranks, starter }, ctx);
           // A match in progress keeps its mode; otherwise this round opens a new match.
           if (!room.tally || room.tally.champions.length) room.tally = newTally(parseMatch(msg.match));
           room.seats.forEach((s) => s.bot && (s.bot.memory = {}));

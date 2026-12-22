@@ -37,19 +37,32 @@ highest starts. Later rounds rotate the starter clockwise until the room goes ba
 
 ## Acceptance criteria
 
-- [ ] `createGame` takes an optional starter seat; without one the game opens in the pull phase.
-- [ ] Nobody can peek, match or take turns during the pull.
-- [ ] Ace-high order, no Jokers; ties re-pull among the tied players only.
-- [ ] The server stores the last starter per room, passes the next seat on later games, and
-      clears it when the room returns to the lobby. A seat that left is skipped.
-- [ ] Bots pull (`bot.ts`).
-- [ ] Pull messages are typed in `protocol.ts` / the engine `Action`; the server validates them.
-- [ ] `GAME_OVERVIEW.md` section 5 gets a row: who starts (pull, then rotate).
-- [ ] Engine tests cover: pull decides the starter, tie re-pull, pull ignores Jokers and ranks
+- [x] `createGame` takes an optional starter seat; without one the game opens in the pull phase.
+      (`options.starter` seat index in game.ts; `phase: 'pull'` and `GameState.pull` otherwise; the
+      decided starter is kept as `GameState.starter`)
+- [x] Nobody can peek, match or take turns during the pull. (one guard before the `apply` switch:
+      "Pull a card first"; test "accepts no action other than pulling during the pull")
+- [x] Ace-high order, no Jokers; ties re-pull among the tied players only. (`PULL_RANKS` 2 … K, A
+      doubles as the pull deck's ranks; `Pull.tied` narrows to the tied highest, their cards cleared)
+- [x] The server stores the last starter per room, passes the next seat on later games, and
+      clears it when the room returns to the lobby. A seat that left is skipped. (the starter lives
+      in the ended `room.game.starter`; `start` passes the next seat index from `room.seats`, so a
+      seat no longer there is skipped; `toLobby` already sets `room.game = null`, so no extra field)
+- [x] Bots pull (`bot.ts`). (pull when still in and not pulled; test "pull once when it is their
+      pull, then wait"; the 30 bot-vs-bot games now all open with a pull and finish)
+- [x] Pull messages are typed in `protocol.ts` / the engine `Action`; the server validates them.
+      (`{ type: 'pull' }` in `Action`, carried by the existing `action` message; the server's `apply`
+      rejects it outside the pull or from a player who does not pull now)
+- [x] `GAME_OVERVIEW.md` section 5 gets a row: who starts (pull, then rotate). (row 11)
+- [x] Engine tests cover: pull decides the starter, tie re-pull, pull ignores Jokers and ranks
       ace high, given starter skips the pull, no action other than pulling is accepted during it.
-- [ ] Server test: second game rotates the starter; a game after the lobby pulls again.
-- [ ] `npm run check` passes.
-- [ ] Verified live in the browser: two tabs pull, the highest starts, "Play again" rotates.
+      (game.test.ts `starting pull (row 11)`, 5 tests)
+- [x] Server test: second game rotates the starter; a game after the lobby pulls again.
+      (index.test.ts "keeps the round-win tally …": round 1 pulls, round 2 and the new match rotate,
+      a start after the lobby opens in `pull`)
+- [x] `npm run check` passes. (tsc clean, 92 tests passed)
+- [ ] Verified live in the browser: two tabs pull, the highest starts, "Play again" rotates. — not
+      ticked: browser verification pending
 
 ## Notes
 

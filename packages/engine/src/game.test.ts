@@ -59,6 +59,8 @@ const table = (
   discard: [card(open)],
   stack: stack.map(card).reverse(),
   turn: 0,
+  starter: 'a',
+  pull: null,
   step: { kind: 'choose' },
   turnsTaken: 0,
   swishBy: null,
@@ -137,13 +139,81 @@ describe('setup', () => {
   });
 
   it('starts turns once everyone has looked at one card, privately', () => {
-    let s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { hardMode: false }, ctx);
+    let s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { hardMode: false, starter: 0 }, ctx);
     expect(() => act(s, 'a', { type: 'draw' })).toThrow(RuleError);
     const r = act(s, 'a', { type: 'initialPeek', cardId: s.players[0].hand[2].id });
     expect(r.reveals).toEqual([{ to: 'a', cards: [s.players[0].hand[2]], reason: 'peek' }]);
     expect(() => act(r.state, 'a', { type: 'initialPeek', cardId: s.players[0].hand[1].id })).toThrow('already');
     s = act(r.state, 'b', { type: 'initialPeek', cardId: s.players[1].hand[0].id }).state;
     expect(s.phase).toBe('turn');
+  });
+});
+
+describe('starting pull (row 11)', () => {
+  const players = (n: number) => ['a', 'b', 'c'].slice(0, n).map((id) => ({ id, name: id.toUpperCase() }));
+  /** A game in the pull phase whose pull deck yields `specs` in order. */
+  const pulling = (n: number, ...specs: string[]) => {
+    const s = createGame(players(n), { hardMode: false }, ctx);
+    s.pull!.deck = specs.map(card).reverse();
+    return s;
+  };
+
+  it('opens with a pull without a starter; the highest pull starts, ace high', () => {
+    let s = pulling(2, 'KH', 'AS');
+    expect(s.phase).toBe('pull');
+    s = act(s, 'a', { type: 'pull' }).state;
+    expect(() => act(s, 'a', { type: 'pull' })).toThrow('You do not pull now');
+    s = act(s, 'b', { type: 'pull' }).state;
+    expect(s).toMatchObject({ phase: 'peek', starter: 'b', turn: 1 });
+    expect(s.log.slice(-3)).toEqual(['A pulled K♥', 'B pulled A♠', 'B pulled highest. Everyone: look at one of your cards']);
+    expect(viewFor(s, 'a').pull!.cards.b.rank).toBe('A');
+    s = act(s, 'a', { type: 'initialPeek', cardId: s.players[0].hand[0].id }).state;
+    s = act(s, 'b', { type: 'initialPeek', cardId: s.players[1].hand[0].id }).state;
+    expect(s.log.at(-1)).toBe('B starts');
+    expect(viewFor(s, 'a').turn).toBe('b');
+  });
+
+  it('only the tied highest pull again, until one is highest; colour does not count', () => {
+    let s = pulling(3, 'QS', 'QH', '5C', '2D', '3S');
+    for (const id of ['a', 'b', 'c']) s = act(s, id, { type: 'pull' }).state;
+    expect(s.pull!.tied).toEqual(['a', 'b']);
+    expect(s.log.at(-1)).toBe('Tie: A and B pull again');
+    expect(() => act(s, 'c', { type: 'pull' })).toThrow('You do not pull now');
+    s = act(s, 'b', { type: 'pull' }).state;
+    s = act(s, 'a', { type: 'pull' }).state;
+    expect(s).toMatchObject({ phase: 'peek', starter: 'a', turn: 0 });
+    expect(Object.values(s.pull!.cards).map((c) => c.rank)).toEqual(['5', '2', '3']);
+  });
+
+  it('pulls from its own deck without Jokers, never the round deck', () => {
+    const s = createGame(players(2), { hardMode: false, ranks: ['A', 'K', 'JOKER'] }, ctx);
+    const after = act(s, 'a', { type: 'pull' }).state;
+    const pulled = [...after.pull!.deck, after.pull!.cards.a];
+    expect(pulled).toHaveLength(52);
+    expect(pulled.some((c) => c.rank === 'JOKER')).toBe(false);
+    expect(after.stack).toEqual(s.stack);
+  });
+
+  it('a given starter skips the pull', () => {
+    let s = createGame(players(2), { hardMode: false, starter: 1 }, ctx);
+    expect(s).toMatchObject({ phase: 'peek', starter: 'b', turn: 1, pull: null });
+    expect(() => act(s, 'a', { type: 'pull' })).toThrow('The pull is over');
+    s = act(s, 'a', { type: 'initialPeek', cardId: s.players[0].hand[0].id }).state;
+    s = act(s, 'b', { type: 'initialPeek', cardId: s.players[1].hand[0].id }).state;
+    expect(viewFor(s, 'a').turn).toBe('b');
+    expect(() => createGame(players(2), { hardMode: false, starter: 2 }, ctx)).toThrow('No such starter');
+  });
+
+  it('accepts no action other than pulling during the pull', () => {
+    const s = createGame(players(2), { hardMode: false }, ctx);
+    const actions: Action[] = [
+      { type: 'initialPeek', cardId: s.players[0].hand[0].id },
+      { type: 'match', cardId: s.players[0].hand[0].id, openId: openId(s) },
+      { type: 'draw' },
+      { type: 'swish' },
+      { type: 'give', cardId: s.players[0].hand[0].id },
+    ];
+    for (const action of actions) expect(() => act(s, 'a', action)).toThrow('Pull a card first');
   });
 });
 
@@ -506,7 +576,7 @@ describe('peek position (rule 3d)', () => {
   };
 
   it('first peek', () => {
-    const s0 = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { hardMode: false }, ctx);
+    const s0 = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { hardMode: false, starter: 0 }, ctx);
     const cardId = s0.players[0].hand[1].id;
     expectSeenByB(act(s0, 'a', { type: 'initialPeek', cardId }).state, cardId);
   });
@@ -568,6 +638,13 @@ describe('bots', () => {
   it('take the open card when the stack is empty and nothing can be shuffled in', () => {
     const s = table([['5S'], ['KS', '9H']], 'QH', [], { turn: 1 });
     expect(botAction(viewFor(s, 'b'), {})).toEqual({ type: 'takeOpen', replace: id(s, 'b', 'KS') });
+  });
+
+  it('pull once when it is their pull, then wait', () => {
+    const s = createGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { hardMode: false }, ctx);
+    expect(botAction(viewFor(s, 'a'), {})).toEqual({ type: 'pull' });
+    const after = act(s, 'a', { type: 'pull' }).state;
+    expect(botAction(viewFor(after, 'a'), {})).toBeNull();
   });
 
   it('play complete games against each other without breaking a rule', () => {
