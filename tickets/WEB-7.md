@@ -32,14 +32,20 @@ ComfyUI. A script generates variants; the user listens and picks; the picks ship
 
 ## Acceptance criteria
 
-- [ ] Script runs with plain Node (no new dependency), documented usage at its top or in
-      README.
-- [ ] Output: `<sound>-<n>` files plus a listening page.
+- [x] Script runs with plain Node (no new dependency), documented usage at its top or in
+      README. (`scripts/generate-sounds.js`, usage block at the top; run end-to-end on Node 24
+      against a stub ComfyUI server. Not yet run against a real ComfyUI.)
+- [x] Output: `<sound>-<n>` files plus a listening page. (stub run wrote 24 files
+      `draw-1.flac` … `swish-4.flac` plus `index.html` into `sound-variants/`, git-ignored;
+      `scripts/generate-sounds.test.js` checks the workflow graph)
 - [ ] Shipped files are a browser-safe format (convert from FLAC if Safari needs it) and small.
+      — waits for picked files
 - [ ] `sounds.ts` loads and plays the files; `soundFor` and `sounds.test.ts` unchanged in
-      behaviour.
-- [ ] `npm run check` passes.
+      behaviour. — waits for picked files
+- [ ] `npm run check` passes. — passes for the script step (94 tests); re-check after wiring,
+      waits for picked files
 - [ ] Verified live in the browser: each of the six events plays its new sound; mute silences.
+      — waits for picked files; not ticked: browser verification pending
 
 ## Notes
 
