@@ -54,6 +54,20 @@ export function App() {
     } catch {}
   }, [back]);
 
+  // Back in the lobby, offer the last round's settings.
+  const played = room?.view;
+  useEffect(() => {
+    if (!played) return;
+    setHardMode(played.hardMode);
+    setSwishPenalty(played.swishPenalty);
+    setRanks(played.ranks);
+  }, [played?.hardMode, played?.swishPenalty, played?.ranks.join()]);
+  const lastMatch = room?.tally?.match;
+  useEffect(() => {
+    const index = MATCHES.findIndex(([, m]) => m.mode === lastMatch?.mode && m.target === lastMatch.target);
+    if (index >= 0) setPreset(index);
+  }, [lastMatch?.mode, lastMatch?.target]);
+
   const enter = (roomCode: string) => {
     storage.set(NAME_KEY, name.trim());
     join(roomCode, name.trim());
@@ -156,6 +170,7 @@ export function App() {
           tally={room.tally}
           act={act}
           playAgain={() => send({ type: 'start', hardMode: view.hardMode, swishPenalty: view.swishPenalty, match: room.tally?.match ?? { mode: 'wins', target: 1 }, ranks: view.ranks })}
+          backToLobby={() => send({ type: 'lobby' })}
         />
         {toast}
       </>

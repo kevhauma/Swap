@@ -151,6 +151,17 @@ const join = (socket: WebSocket, msg: Extract<ClientMessage, { type: 'join' }>):
   return [room, seat];
 };
 
+/** Ends the match; away seats drop back to offline humans, so the lobby never offers them for removal. */
+export const toLobby = (room: Room) => {
+  room.game = null;
+  room.tally = null;
+  for (const seat of room.seats.filter((s) => s.away)) {
+    clearTimeout(seat.bot?.timer);
+    seat.bot = null;
+    seat.away = false;
+  }
+};
+
 const dispose = (room: Room) => {
   clearTimeout(room.cleanup);
   room.seats.forEach((s) => {
@@ -211,6 +222,11 @@ const onConnection = (socket: WebSocket) => {
           broadcast(room);
           break;
         }
+        case 'lobby':
+          if (running(room)) throw new RuleError('The game is running');
+          toLobby(room);
+          broadcast(room);
+          break;
         case 'action':
           if (typeof msg.action !== 'object' || msg.action === null) throw new RuleError('Bad action');
           act(room, seat, msg.action);

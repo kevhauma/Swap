@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join as path } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createGame, type ClientMessage, type Ctx, type ServerMessage } from '@swap/engine';
-import { startServer } from './index.ts';
+import { startServer, toLobby } from './index.ts';
 
 type Message<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>;
 interface Client {
@@ -142,16 +142,14 @@ describe('server rooms', () => {
   });
 
   // Runs after the race test, which needs the server's Ctx to be untouched by earlier games.
-  it('keeps the round-win tally across rounds until the target, then starts a new match', async () => {
+  it('keeps the round-win tally across rounds until the target, then starts a new match; back to lobby resets it', async () => {
     const players = [await join('MATCH', 'Alice'), await join('MATCH', 'Bob')];
     const [alice] = players;
     alice.c.send({ type: 'start', hardMode: true, swishPenalty: false, match: { mode: 'nope', target: 2 } as never });
     expect((await latest(alice.c, 'error')).message).toMatch(/round wins/);
 
-    /** Starts a round; everyone peeks, takes the open card until all had a turn, then swishes. */
-    const playRound = async (target: number) => {
-      players.forEach(({ c }) => (c.msgs.length = 0));
-      alice.c.send({ type: 'start', hardMode: false, swishPenalty: false, match: { mode: 'wins', target } });
+    /** Everyone peeks, takes the open card until all had a turn, then swishes. */
+    const finishRound = async () => {
       const first = await latest(alice.c, 'room', (m) => m.view?.phase === 'peek');
       for (const { c } of players) {
         const { view } = await latest(c, 'room', (m) => m.view?.phase === 'peek');
@@ -172,6 +170,11 @@ describe('server rooms', () => {
       const lowest = Math.min(...ended.view!.players.map((p) => p.score!));
       return { tally: ended.tally!, winners: ended.view!.players.filter((p) => p.score === lowest).map((p) => p.id) };
     };
+    const playRound = (target: number) => {
+      players.forEach(({ c }) => (c.msgs.length = 0));
+      alice.c.send({ type: 'start', hardMode: false, swishPenalty: false, match: { mode: 'wins', target } });
+      return finishRound();
+    };
 
     const first = await playRound(2);
     expect(first.tally.totals).toEqual(Object.fromEntries(first.winners.map((id) => [id, 1])));
@@ -190,6 +193,26 @@ describe('server rooms', () => {
     alice.c.send({ type: 'start', hardMode: false, swishPenalty: false, match: { mode: 'wins', target: 3 } });
     const fresh = await latest(alice.c, 'room', (m) => m.view?.phase === 'peek');
     expect(fresh.tally).toEqual({ match: { mode: 'wins', target: 3 }, totals: {}, champions: [] });
+
+    alice.c.send({ type: 'lobby' });
+    expect((await latest(alice.c, 'error')).message).toBe('The game is running');
+    const third = await finishRound();
+    expect(Object.keys(third.tally.totals).length).toBeGreaterThan(0);
+    players.forEach(({ c }) => (c.msgs.length = 0));
+    players[1].c.send({ type: 'lobby' });
+    for (const { c } of players) {
+      const lobby = await latest(c, 'room', (m) => m.view === null);
+      expect(lobby.tally).toBeNull();
+    }
+  });
+
+  it('drops away seats back to offline humans in the lobby', () => {
+    const seat = (id: string, away: boolean) => ({ id, name: id, token: id, socket: null, bot: { memory: {} }, away });
+    const seats = [seat('away', true), seat('bot', false)];
+    const room = { code: 'AWAY', seats, game: createGame(seats, { hardMode: false }, fixedCtx()), tally: null };
+    toLobby(room);
+    expect(room.game).toBeNull();
+    expect(room.seats.map((s) => [s.bot !== null, s.away])).toEqual([[false, false], [true, false]]);
   });
 
   it('passes the chosen ranks to the engine; a rejected deck leaves the room as it was', async () => {

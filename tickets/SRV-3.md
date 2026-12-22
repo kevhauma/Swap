@@ -31,14 +31,24 @@ which restarts with the same settings. A "Back to lobby" button sends everyone b
 
 ## Acceptance criteria
 
-- [ ] New `lobby` client message, typed in `protocol.ts`; rejected while a round is running.
-- [ ] Server clears `room.game`, `room.tally` (and the stored starter from ENG-5).
-- [ ] Away seats: decide whether they drop back to offline humans (see Notes); test it.
-- [ ] Lobby prefills the last used settings.
-- [ ] Server test: `lobby` mid-round is rejected; after a round it resets game and tally.
-- [ ] `npm run check` passes.
+- [x] New `lobby` client message, typed in `protocol.ts`; rejected while a round is running.
+      (`ClientMessage` `{ type: 'lobby' }`; server `case 'lobby'` throws "The game is running" while
+      `running(room)`; anyone may send it, like Start)
+- [x] Server clears `room.game`, `room.tally` (and the stored starter from ENG-5). (`toLobby` in
+      index.ts is the single reset place; 2026-12-22: ENG-5 is not built, so there is no starter to
+      clear yet; ENG-5 adds it to `toLobby`)
+- [x] Away seats: decide whether they drop back to offline humans (see Notes); test it. (decided:
+      they drop back to offline human seats, bot cleared, so they show "offline", can't be removed
+      and reclaim the seat by token; the next Start lets a bot take over again after the usual
+      timeout; test "drops away seats back to offline humans in the lobby")
+- [x] Lobby prefills the last used settings. (App.tsx copies hard mode, swish penalty and deck
+      from each round's view and the match preset from the tally into the lobby state)
+- [x] Server test: `lobby` mid-round is rejected; after a round it resets game and tally.
+      (index.test.ts "keeps the round-win tally … back to lobby resets it": rejected mid-round, then
+      Bob sends it after the round and both clients get `view: null`, `tally: null`)
+- [x] `npm run check` passes. (tsc clean, 86 tests passed)
 - [ ] Verified live in the browser: two tabs, finish a round, back to lobby, change settings,
-      start again.
+      start again. — not ticked: browser verification pending
 
 ## Notes
 

@@ -70,6 +70,7 @@ export function Board({
   tally,
   act,
   playAgain,
+  backToLobby,
 }: {
   view: GameView;
   /** Ids of seats a bot plays while their player is offline. */
@@ -78,6 +79,7 @@ export function Board({
   tally: Tally | null;
   act: (action: Action) => void;
   playAgain: () => void;
+  backToLobby: () => void;
 }) {
   const [mode, setMode] = useState<Mode>({ kind: 'idle' });
   const [muted, setMutedState] = useState(isMuted);
@@ -354,6 +356,11 @@ export function Board({
           {ended && (
             <button className={button} onClick={playAgain}>
               {!match ? 'Play again' : champions.length ? 'New match' : 'Next round'}
+            </button>
+          )}
+          {ended && (
+            <button className={button} onClick={backToLobby}>
+              Back to lobby
             </button>
           )}
         </div>

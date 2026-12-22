@@ -9,6 +9,8 @@ export type ClientMessage =
   | { type: 'removeBot'; seatId: string }
   /** `ranks`: the custom deck; omitted means the full deck. */
   | { type: 'start'; hardMode: boolean; swishPenalty: boolean; match: Match; ranks?: Rank[] }
+  /** After a round: everyone back to the lobby, the match tally reset. */
+  | { type: 'lobby' }
   | { type: 'action'; action: Action };
 
 export interface Seat {
